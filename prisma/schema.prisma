@@ -1,0 +1,243 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Plan {
+  FREE
+  PRO
+  AGENCY
+  ENTERPRISE
+}
+
+enum AssetType {
+  IMAGE
+  TEXT
+  NOTE
+  SHAPE
+}
+
+enum AIGenerationType {
+  STYLE_ANALYSIS
+  PALETTE_EXTRACTION
+  MOOD_BOARD
+  RESEARCH
+  BRAND_STRATEGY
+  PRESENTATION
+  TREND_ANALYSIS
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  password      String?
+  image         String?
+  plan          Plan      @default(FREE)
+  aiCredits     Int       @default(10)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  boards        Board[]
+  boardVersions BoardVersion[]
+  comments      Comment[]
+  teamMembers   TeamMember[]
+  aiGenerations AIGeneration[]
+  subscription  Subscription?
+  payments      Payment[]
+  analytics     AnalyticsEvent[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Board {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  thumbnail   String?
+  canvasData  String   @default("[]")
+  isPublic    Boolean  @default(false)
+  templateId  String?
+  userId      String
+  teamId      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team     Team?          @relation(fields: [teamId], references: [id])
+  assets   BoardAsset[]
+  comments Comment[]
+  palettes Palette[]
+  versions BoardVersion[]
+}
+
+model BoardVersion {
+  id         String   @id @default(cuid())
+  boardId    String
+  versionNum Int
+  title      String
+  canvasData String
+  createdBy  String
+  label      String?
+  createdAt  DateTime @default(now())
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+
+  @@index([boardId, versionNum])
+}
+
+model BoardAsset {
+  id        String    @id @default(cuid())
+  boardId   String
+  type      AssetType
+  content   String
+  x         Float     @default(0)
+  y         Float     @default(0)
+  width     Float     @default(200)
+  height    Float     @default(200)
+  rotation  Float     @default(0)
+  zIndex    Int       @default(0)
+  style     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  boardId   String
+  userId    String
+  x         Float?
+  y         Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Team {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members TeamMember[]
+  boards  Board[]
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  teamId    String
+  userId    String
+  role      String   @default("member")
+  createdAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+}
+
+model AIGeneration {
+  id        String           @id @default(cuid())
+  userId    String
+  type      AIGenerationType
+  prompt    String?
+  input     String?
+  output    String
+  boardId   String?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Palette {
+  id        String   @id @default(cuid())
+  boardId   String
+  name      String?
+  colors    String
+  createdAt DateTime @default(now())
+
+  board Board @relation(fields: [boardId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id               String    @id @default(cuid())
+  userId           String    @unique
+  plan             Plan      @default(FREE)
+  stripeCustomerId String?
+  stripeSubId      String?
+  status           String    @default("active")
+  currentPeriodEnd DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id              String   @id @default(cuid())
+  userId          String
+  amount          Int
+  currency        String   @default("usd")
+  stripePaymentId String?
+  status          String
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AnalyticsEvent {
+  id        String   @id @default(cuid())
+  userId    String?
+  event     String
+  metadata  String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+}
